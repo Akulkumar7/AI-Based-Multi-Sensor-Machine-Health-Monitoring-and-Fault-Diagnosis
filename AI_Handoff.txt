@@ -1,0 +1,471 @@
+# AI PROJECT HANDOFF — MINI PROJECT II
+
+## Project Title
+**AI-Based Multisensor Machine Health Monitoring and Fault Diagnosis**
+
+## 1. Role and Expectations
+
+Act as my technical project mentor, embedded systems engineer, electronics troubleshooting expert, and machine learning guide.
+
+I need you to continue this project from its current state, not restart it.
+
+Guide me step by step. Give me exact wiring instructions, complete working code when required, explain technical concepts in simple language, and troubleshoot based on the actual results I share.
+
+Important instructions:
+- Do not assume my statements or wiring are correct without evaluating them.
+- Prioritize electrical safety and technical accuracy.
+- Do not ask me to repeat information already provided here.
+- Do not replace working code or wiring without a specific reason.
+- Give one manageable set of instructions at a time.
+- When troubleshooting, identify the most likely cause before suggesting changes.
+- Never claim that ML fault diagnosis works without actual labelled test data.
+- Clearly distinguish verified facts from assumptions.
+
+---
+
+## 2. Project Objective
+
+The objective is to develop a physical prototype that monitors the health of a rotating DC motor using multiple sensors and applies Machine Learning to identify abnormal operating conditions.
+
+The system should:
+1. Monitor vibration using an MPU6050 accelerometer.
+2. Monitor electrical current and voltage using an INA219.
+3. Measure rotational speed (RPM), if a suitable magnetic target and sensor arrangement can be implemented.
+4. Acquire sensor readings using an ESP32.
+5. Display real-time sensor readings on an OLED.
+6. Send collected sensor data to a computer.
+7. Process the data using Python.
+8. Train and evaluate an ML model for machine condition monitoring and fault detection.
+9. Display the predicted machine condition.
+
+The intended operating classes may include:
+- Normal operation
+- Imbalance
+- Overload
+- Loose mounting
+
+These are proposed classes, not yet experimentally validated.
+
+---
+
+## 3. Hardware Available
+
+| Component | Purpose | Status |
+|---|---|---|
+| ESP32 DevKit V1 / ESP32-WROOM-32 | Main controller | Previously programmed successfully; currently experiencing USB detection issue |
+| MPU6050 | Vibration measurement | Connected and previously detected |
+| INA219 | Current and voltage measurement | Connected and previously detected |
+| 0.96-inch SSD1306 OLED | Display | Previously working |
+| KY-024 Hall-effect sensor | Magnetic field detection for RPM | Available, but no separate magnet/target currently available |
+| L298N motor driver | DC motor control | Connected |
+| TT geared DC motor | Rotating machine prototype | Available |
+| Two 18650 cells | Battery supply | 2S series holder; previously measured above 7.4V |
+| Buck converter | Regulated supply | Previously adjusted to 5V and measured |
+| DS18B20 | Temperature measurement | Temporarily excluded because it returned -127°C and OneWire device detection failed |
+
+The two 18650 cells are marked ICR-18650-2500mAh. Their protection arrangement and actual discharge-current capability have not yet been verified.
+
+The TT motor has no confirmed voltage/current rating. Do not assume it is safe to operate directly from 7.4–8.4V.
+
+---
+
+## 4. ESP32 Pin Mapping
+
+The previously agreed connections are:
+
+| Component | ESP32 pin |
+|---|---|
+| I²C SDA | GPIO 21 |
+| I²C SCL | GPIO 22 |
+| L298N ENA | GPIO 5 |
+| L298N IN1 | GPIO 18 |
+| L298N IN2 | GPIO 19 |
+| KY-024 DO | GPIO 27 |
+
+The following components share the I²C bus:
+- MPU6050
+- INA219
+- OLED
+
+### MPU6050
+
+| MPU6050 | ESP32 |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| SDA | GPIO 21 |
+| SCL | GPIO 22 |
+
+### INA219 logic connections
+
+| INA219 | ESP32 |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| SDA | GPIO 21 |
+| SCL | GPIO 22 |
+
+Its VIN+ and VIN− terminals are used in the motor supply's positive path, described below.
+
+### OLED
+
+| OLED | ESP32 |
+|---|---|
+| VDD | 3.3V |
+| GND | GND |
+| SDA | GPIO 21 |
+| SCL | GPIO 22 |
+
+### L298N control connections
+
+| L298N | ESP32 |
+|---|---|
+| ENA | GPIO 5 |
+| IN1 | GPIO 18 |
+| IN2 | GPIO 19 |
+| GND | Common GND |
+
+- ENA jumper must be removed when using GPIO 5 for PWM.
+- Motor connects to OUT1 and OUT2.
+- IN3, IN4 and ENB are unused.
+
+### KY-024
+
+| KY-024 | ESP32 |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| DO | GPIO 27 |
+| AO | Unused |
+
+Important: The KY-024 detects magnetic fields. It is not automatically a complete RPM measurement system. A suitable magnetic target, such as a securely attached magnet, is normally required. I currently do not have a separate magnet. Do not claim RPM measurement is working until an appropriate target and pulse test are completed.
+
+---
+
+## 5. Motor Power Arrangement — Important
+
+The power arrangement was revised several times during troubleshooting. The latest intended arrangement is:
+
+**Battery → Buck converter → INA219 → L298N motor supply**
+
+The buck converter was adjusted to 5V using a multimeter previously.
+
+The proposed positive connections are:
+
+1. Buck OUT+ → INA219 VIN+
+2. INA219 VIN− → L298N Vs / +12V
+3. Buck OUT+ → L298N 5V logic terminal
+
+The proposed common ground is:
+
+- Buck OUT−
+- INA219 GND
+- L298N GND
+- ESP32 GND
+
+All grounds must be common.
+
+The ESP32 can be powered from laptop USB while the motor has a separate battery supply, provided the positive power rails are not accidentally joined.
+
+### L298N 5V-EN jumper
+
+The L298N module has a small 5V-EN jumper near its regulator/capacitor area.
+
+The previous discussion proposed:
+- Removing 5V-EN when supplying external regulated 5V to the L298N logic terminal.
+- Connecting the regulated buck 5V to the L298N 5V terminal.
+- Supplying motor voltage to Vs through INA219.
+
+However, the exact module configuration and jumper identification have not been independently verified from its schematic or a clear board marking.
+
+**Do not blindly accept this wiring as verified. First establish the exact L298N module variant, regulator arrangement, jumper function, and terminal markings.**
+
+The INA219 must remain in series with the positive supply being measured. Do not bypass its VIN+ to VIN− shunt path.
+
+The buck converter's current rating and motor startup current must also be checked. A 5V buck supply may not provide enough starting current for the motor.
+
+The L298N has a significant voltage drop, so a motor supplied through it receives less voltage than the supply voltage.
+
+Do not energize the motor circuit until these points have been checked.
+
+---
+
+## 6. Firmware and Software Progress
+
+### Development environment
+
+- Arduino IDE 2.3.10
+- ESP32 board selection: ESP32 Dev Module
+- Python is available on the laptop.
+- The project will use Python for dataset processing and ML.
+
+### Arduino libraries installed
+
+- Adafruit GFX Library
+- Adafruit SSD1306
+- Adafruit BusIO
+- Adafruit INA219
+- OneWire
+- DallasTemperature
+
+DS18B20 has been excluded from the current integrated test because it did not detect a OneWire device.
+
+### Previously working firmware
+
+An integrated ESP32 sketch was developed with:
+- Wire.h
+- Adafruit_GFX.h
+- Adafruit_SSD1306.h
+- Adafruit_INA219.h
+
+It:
+- Initializes the I²C bus on GPIO 21 and GPIO 22.
+- Reads MPU6050 raw accelerometer values.
+- Converts raw accelerometer values using 16384 counts per g for the ±2g range.
+- Reads INA219 bus voltage, current and power.
+- Displays readings on the OLED.
+- Prints CSV-style sensor data over Serial.
+- Previously included KY-024 pulse counting on GPIO 27 with an interrupt and debounce logic.
+
+The earlier serial output format was:
+
+time_ms,ax_g,ay_g,az_g,bus_V,current_mA,power_mW,rpm
+
+The integrated firmware was previously uploaded successfully and the OLED displayed:
+- MPU status
+- X-axis acceleration
+- INA219 current
+- INA219 voltage
+- RPM
+
+The motor was initially OFF during this test, so RPM = 0 was expected.
+
+Important limitation: The earlier firmware read vibration at a low rate (approximately 5 Hz in one version, and 1 Hz in the latest basic test code). This is insufficient for meaningful rotating-machine vibration diagnosis. A dedicated higher-rate acquisition implementation is needed.
+
+---
+
+## 7. Current Immediate Problem — ESP32 USB Detection
+
+This is the main issue that must be solved before continuing.
+
+### What happened
+
+The latest sensor test code compiled successfully:
+
+- Program storage: 312184 bytes (23%)
+- Global variables: 23708 bytes (7%)
+
+But upload failed with:
+
+A serial exception error occurred: Write timeout
+
+The original upload attempt used COM3.
+
+### Windows Device Manager findings
+
+The ESP32 USB-to-serial chip is identified as:
+
+**USB-Enhanced-SERIAL CH9102**
+
+The driver is installed:
+- Provider: wch.cn
+- Driver version: 2.1.2025.7
+- Driver date: 19-07-2025
+
+The CH9102 device was previously assigned COM6.
+
+However, its Properties → General tab shows:
+
+**Code 45 — Currently, this hardware device is not connected to the computer.**
+
+The faded COM6 entry is therefore a stale/non-present device entry, not an active connection.
+
+COM3 and COM4 are:
+- Standard Serial over Bluetooth link (COM3)
+- Standard Serial over Bluetooth link (COM4)
+
+They are not the ESP32.
+
+### Arduino IDE findings
+
+Arduino IDE 2.3.10 currently shows only COM3 and COM4.
+
+The ESP32 board selection is ESP32 Dev Module.
+
+Previously used settings:
+- Flash frequency: 80 MHz
+- Flash mode: QIO
+- Flash size: 4MB
+- JTAG adapter: Disabled
+
+JTAG should remain disabled. It is not required for normal Arduino sketch uploads.
+
+### Important recent observations
+
+- ESP32 power LED illuminates when USB is connected.
+- Device Manager does not show an active CH9102 COM port after reconnecting.
+- COM6 remains a faded Code 45 entry.
+- The CH9102 driver is already installed.
+- No confirmed evidence of permanent ESP32 damage exists.
+- It has not yet been established whether the USB cable is data-capable or whether another cable/computer has been tested.
+
+### Required troubleshooting sequence
+
+1. Disconnect all external circuitry from the ESP32.
+2. Disconnect battery and buck converter.
+3. Leave only USB connected.
+4. Test with a known-good USB data cable.
+5. Try another laptop USB port.
+6. Watch Device Manager while unplugging and reconnecting.
+7. Check Ports, Other devices and Universal Serial Bus controllers.
+8. If possible, test the ESP32 on another computer.
+9. Inspect the USB connector and CH9102 area for physical damage.
+10. Only after identifying the cause should driver reinstallation or board replacement be considered.
+
+Do not use Bluetooth COM3 or COM4 for ESP32 uploads.
+
+Do not reinstall the driver unnecessarily; it is already installed.
+
+Do not conclude the ESP32 is damaged merely because its COM port is missing. The board may still be functional.
+
+---
+
+## 8. Previous Troubleshooting History
+
+### DS18B20
+- Sensor returned -127.00°C.
+- OneWire test reported no device detected.
+- Temporarily removed from the integrated system.
+
+### KY-024
+- Physical module identified from user photograph.
+- No magnet currently available.
+- RPM measurement is not yet verified.
+
+### L298N motor test
+- Motor control code repeatedly printed "Motor running at 40% PWM".
+- Motor did not rotate.
+- ENA jumper was removed.
+- L298N power LED illuminated.
+- Motor supply initially came from a 5V buck converter.
+- Battery pack is two 18650 cells in series, previously measured at 7.4V or higher.
+- The motor is a TT geared DC motor without a confirmed voltage rating.
+- The buck converter was adjusted to 5V.
+- The power arrangement was subsequently changed and must be checked before energizing.
+
+Do not assume the motor failure was caused by the 5V-EN jumper alone. Verify supply voltage, current capability, motor rating, logic power, GPIO signals and motor outputs systematically.
+
+---
+
+## 9. Machine Learning Plan
+
+The ML portion has not yet been completed or validated.
+
+The intended workflow:
+
+1. Collect sensor data from the physical prototype.
+2. Save readings as CSV.
+3. Create labelled operating-condition datasets.
+4. Extract features from vibration and current data.
+5. Train an ML model using Python.
+6. Evaluate with held-out data.
+7. Display the predicted machine condition.
+
+Potential features:
+- Acceleration RMS
+- Acceleration standard deviation
+- Peak acceleration
+- Peak-to-peak vibration
+- Crest factor
+- Dominant vibration frequency
+- Current mean
+- Current RMS
+- Current standard deviation
+- RPM, if implemented reliably
+
+Potential algorithms:
+- Random Forest
+- Decision Tree
+- Support Vector Machine
+- Isolation Forest for anomaly detection
+
+Do not train or claim a multi-class fault classifier using only normal-operation data.
+
+If controlled fault experiments cannot be safely performed, use anomaly detection and clearly explain its limitations.
+
+For meaningful evaluation:
+- Keep training and testing data separate.
+- Avoid leakage from overlapping windows of the same recording.
+- Record the conditions under which every sample was collected.
+- Report accuracy, precision, recall, F1-score and confusion matrix as appropriate.
+
+---
+
+## 10. Remaining Work — Priority Order
+
+### Priority 1: Restore ESP32 communication
+- [ ] Identify why CH9102 COM6 is not appearing as an active device.
+- [ ] Test a known-good data cable.
+- [ ] Test another USB port/computer.
+- [ ] Successfully upload a simple blink or serial test.
+- [ ] Successfully upload the integrated sensor test.
+
+### Priority 2: Complete hardware integration
+- [ ] Verify L298N 5V-EN jumper and regulator arrangement.
+- [ ] Verify buck converter current rating.
+- [ ] Verify motor supply safety.
+- [ ] Get motor running reliably.
+- [ ] Verify INA219 readings under motor load.
+- [ ] Verify MPU6050 readings under motor operation.
+- [ ] Verify OLED readings.
+- [ ] Securely mount the MPU6050 to the motor housing.
+
+### Priority 3: RPM measurement
+- [ ] Obtain or create a suitable magnetic target.
+- [ ] Mount it securely.
+- [ ] Test KY-024 digital output.
+- [ ] Verify pulse count and pulses per revolution.
+- [ ] Calculate RPM.
+
+If no suitable magnetic target is available, omit RPM rather than fabricate readings.
+
+### Priority 4: Data collection
+- [ ] Implement appropriate vibration sampling frequency.
+- [ ] Collect repeatable normal-operation readings.
+- [ ] Collect safe, controlled abnormal-operation readings if feasible.
+- [ ] Export labelled CSV datasets.
+
+### Priority 5: ML
+- [ ] Extract features.
+- [ ] Train model.
+- [ ] Evaluate model.
+- [ ] Create prediction application.
+- [ ] Integrate demonstration workflow.
+
+### Priority 6: Final project
+- [ ] Prepare final architecture diagram.
+- [ ] Prepare circuit schematic.
+- [ ] Prepare dataset description.
+- [ ] Prepare ML results and graphs.
+- [ ] Prepare final report and presentation.
+
+---
+
+## 11. How I Want You to Continue
+
+Start by addressing the current ESP32 USB detection problem.
+
+Do not jump straight into ML or rewrite the integrated code.
+
+The immediate facts are:
+- ESP32 power LED illuminates.
+- CH9102 driver is installed.
+- COM6 is a stale, disconnected device (Code 45).
+- Arduino IDE only shows Bluetooth COM3 and COM4.
+- The previous upload failed with a write timeout.
+
+Ask me only for the next necessary diagnostic observation and guide me one step at a time.
+
+Once USB communication is restored, resume the integrated hardware test using the existing project configuration.
+
+The overall goal is to finish a functioning physical prototype and a technically honest ML demonstration. Do not sacrifice electrical safety or scientific validity merely to make the project appear complete.
