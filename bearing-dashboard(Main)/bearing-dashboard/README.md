@@ -36,3 +36,25 @@ Each feature must be finite and within that column's inclusive observed minimum 
 `validate_features` and `predict_features` provide a reusable path for future feature sources. Empty, missing, malformed, nonfinite, and out-of-range inputs return field errors before prediction. Text inputs intentionally retain malformed submissions; server-side validation is authoritative. HTML is autoescaped.
 
 Missing files/columns, empty data, blank/missing/padded labels, nonnumeric/nonfinite features, unsplittable classes, and training failures disable analysis with an HTTP 503 message. Invalid submitted features return HTTP 400. Server logs retain exception details; user pages do not show stack traces. Correct data and restart to retrain. Model prediction failures also return a generic 503. The model trains once per application process at startup, matching the baseline lifecycle.
+
+## USB live monitor
+
+The hardware section receives the CSV stream from the existing ESP32 sketch over USB serial. The firmware should run at 115200 baud and emit the exact header `timestamp_ms,motor_state,mpu_ok,ina_ok,ax_g,ay_g,az_g,voltage_v,current_ma,power_mw,rpm`. The current `Hardware_code.ino` already does this; no firmware or pin wiring change is needed.
+
+Install the added `pyserial` dependency with `pip install -r requirements.txt`. Close Arduino Serial Monitor so it releases the COM port, then set `SERIAL_PORT` to the ESP32 port before starting Flask. In PowerShell, for example:
+
+```powershell
+$env:SERIAL_PORT = 'COM5'
+$env:SERIAL_BAUD = '115200'
+python app.py
+```
+
+Find the port in Arduino IDE under **Tools → Port**. Open http://127.0.0.1:5000; if the receiver opens after the ESP32 has already sent its one-time header, press its reset button once so the header is sent again. The page polls the local `/api/live` endpoint once per second. If `SERIAL_PORT` is unset, the monitor remains available and reports that serial input is disabled. The receiver reconnects after disconnects.
+
+Rows are accepted only after the exact header, with 11 columns, finite numbers, recognized motor states, valid sensor flags, and bounded sensor values. Lines are limited to 512 bytes, the in-memory graph buffer to 300 samples, and malformed rows are counted and ignored. The dashboard displays received measurements only; it does not claim AI fault diagnosis or validated health classification. The existing CWRU manual classifier remains separate and unchanged.
+
+Run the app checks with `python -m unittest -v` from this directory.
+
+### Recording and CSV export
+
+Use **Start recording** and **Stop recording** in the live panel to capture validated ESP32 rows. The session is held in memory, capped at 50,000 rows (about 16 minutes at 50 Hz), and is lost if Flask exits. Stop the session and download its CSV before closing Flask. The CSV uses the ESP32's original 11-column header. Downloaded data stays in memory until **Clear saved session** is selected; a new session cannot overwrite it accidentally. Recording must be cleared after download before another session can start.
